@@ -15,6 +15,11 @@ int32_t clamp_i16(int32_t value, int32_t low, int32_t high) {
     return value;
 }
 
-int32_t q16_mul(int32_t left, int32_t right) { (void)left; (void)right; return 0; }
+int32_t q16_mul(int32_t left, int32_t right) {
+    return (int32_t)(((int64_t)left * right) >> 16);
+}
 uint32_t isqrt32(uint32_t value) { (void)value; return 0; }
-uint32_t lerp_q8(uint32_t from, uint32_t to, uint32_t amount) { (void)from; (void)to; (void)amount; return 0; }
+uint32_t lerp_q8(uint32_t from, uint32_t to, uint32_t amount) {
+    int32_t delta = (int32_t)(to - from);
+    return from + (uint32_t)((delta * (int32_t)amount) >> 8);
+}

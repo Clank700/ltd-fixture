@@ -9,5 +9,7 @@ uint32_t popcount32(uint32_t value) {
     return (value * 0x01010101u) >> 24;
 }
 
-int32_t zigzag_decode(uint32_t value) { (void)value; return 0; }
+int32_t zigzag_decode(uint32_t value) {
+    return (int32_t)(value >> 1) ^ -(int32_t)(value & 1u);
+}
 int32_t median3(int32_t a, int32_t b, int32_t c) { (void)a; (void)b; (void)c; return 0; }
