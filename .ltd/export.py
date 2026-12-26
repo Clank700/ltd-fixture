@@ -18,6 +18,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+# Cloudflare rejects the default "Python-urllib" signature (error 1010).
+USER_AGENT = "ltd-export/1"
 MAX_CHUNK = 400
 HEX = set("0123456789abcdef")
 
@@ -190,7 +192,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def request_json(url: str, token: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
     data = None if payload is None else json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/json", "User-Agent": USER_AGENT}
     if data is not None:
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, headers=headers, method="GET" if data is None else "POST")
@@ -251,7 +253,8 @@ def oidc_token(base: str) -> str | None:
     audience = f"{origin.scheme}://{origin.netloc}"
     sep = "&" if "?" in request_url else "?"
     url = request_url + sep + urllib.parse.urlencode({"audience": audience})
-    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {request_token}", "Accept": "application/json"})
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {request_token}", "Accept": "application/json",
+                                                  "User-Agent": USER_AGENT})
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=20) as response:
             value = json.loads(response.read().decode("utf-8"))
