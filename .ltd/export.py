@@ -20,7 +20,7 @@ from typing import Any
 
 # Cloudflare rejects the default "Python-urllib" signature (error 1010).
 USER_AGENT = "ltd-export/1"
-MAX_CHUNK = 400
+MAX_CHUNK = 200
 HEX = set("0123456789abcdef")
 
 
@@ -55,7 +55,25 @@ def load_manifest(path: Path) -> dict[str, Any]:
     if report is not None and not isinstance(report, str):
         raise ExportError("project.report must be a path string")
     return {"slug": slug, "target": target, "url": url.rstrip("/"), "report": report,
-            "fingerprints": project.get("fingerprints")}
+            "fingerprints": project.get("fingerprints"), "meta": repo_meta(path, data)}
+
+
+def repo_meta(manifest_path: Path, data: dict[str, Any]) -> dict[str, Any]:
+    """What the repository declares: marathon opt-in, franchise and art beside the manifest."""
+    project = data["project"]
+    marathon = data.get("marathon")
+    meta: dict[str, Any] = {"marathon": bool(isinstance(marathon, dict) and marathon.get("ready") is True)}
+    franchise = project.get("franchise")
+    if franchise is not None:
+        if not isinstance(franchise, str) or not 1 <= len(franchise.strip()) <= 40 or any(c in franchise for c in "<>\r\n"):
+            raise ExportError("project.franchise must be 1 to 40 characters without < or >")
+        meta["franchise"] = franchise.strip()
+    for name in ("cover", "banner"):
+        for ext in ("png", "jpg", "webp"):
+            if (manifest_path.parent / f"{name}.{ext}").is_file():
+                meta[name] = ext
+                break
+    return meta
 
 
 def resolve_path(manifest_path: Path, value: str) -> Path:
@@ -155,7 +173,7 @@ def build_functions(report: dict[str, Any], target: str, fingerprints: dict[tupl
 def validate_report_body(body: dict[str, Any]) -> None:
     import re
     keys = {"schema", "target", "revision", "committed_at", "functions", "final"}
-    if not isinstance(body, dict) or not keys.issubset(body) or set(body) - (keys | {"remove"}):
+    if not isinstance(body, dict) or not keys.issubset(body) or set(body) - (keys | {"remove", "meta"}):
         raise ExportError("report body has fields outside the ltd.report/1 schema")
     if (body["schema"] != "ltd.report/1" or not isinstance(body["target"], str)
             or not re.fullmatch(r"[A-Za-z0-9._-]{1,48}", body["target"])):
@@ -167,10 +185,10 @@ def validate_report_body(body: dict[str, Any]) -> None:
     if not isinstance(body["final"], bool):
         raise ExportError("final must be a boolean")
     if not isinstance(body["functions"], list) or len(body["functions"]) > MAX_CHUNK:
-        raise ExportError("functions must have at most 400 entries")
+        raise ExportError(f"functions must have at most {MAX_CHUNK} entries")
     removed = body.get("remove", [])
     if not isinstance(removed, list) or len(removed) > MAX_CHUNK:
-        raise ExportError("remove must have at most 400 entries")
+        raise ExportError(f"remove must have at most {MAX_CHUNK} entries")
     for fn in body["functions"]:
         if not isinstance(fn, dict) or set(fn) != {"id", "unit", "size", "matched", "fingerprint"}:
             raise ExportError("function has fields outside the report schema")
@@ -303,7 +321,8 @@ def main(argv: list[str] | None = None) -> int:
         local = {fn["id"]: fn for fn in functions}
         changed = [fn for fn in functions if fn["id"] not in current or any(current[fn["id"]].get(k) != fn[k] for k in ("unit", "size", "matched", "fingerprint"))]
         removed = sorted(set(current) - set(local))
-        metadata = {"schema": "ltd.report/1", "target": manifest["target"], "revision": revision, "committed_at": committed_at}
+        metadata = {"schema": "ltd.report/1", "target": manifest["target"], "revision": revision, "committed_at": committed_at,
+                    "meta": manifest["meta"]}
         payloads = chunks(changed, removed, metadata)
         if args.dry_run:
             print(json.dumps(payloads, indent=2))

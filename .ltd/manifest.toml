@@ -4,3 +4,6 @@ target = "thumb-v1"
 url = "https://left-to-decompile.left-to-decompile.workers.dev"
 report = "../build/report.json"
 fingerprints = "../build/fingerprints.json"
+
+[marathon]
+ready = true
